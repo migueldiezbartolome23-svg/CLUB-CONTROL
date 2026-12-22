@@ -568,7 +568,7 @@ input[type=color]{height:44px;padding:3px;cursor:pointer}
 <main id="clubRoot"></main>
 <div id="toast" class="toast hidden"></div>
 <script>
-const APP_VERSION = '22/12/2026 - 12:40 ClubControl';
+const APP_VERSION = '22/12/2026 - 12:55 ClubControl';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDVlcQKrSXPfaMS5GHy9niVIg-ai6ZRVSw",
   authDomain: "culb-control.firebaseapp.com",
@@ -693,6 +693,7 @@ function clubOcupacionEntrenos(fecha, campo){
   return out;
 }
 
+const CLUB_ADMIN_EMAIL = 'migueldiezbartolome13@gmail.com';
 /* ---------- estado ---------- */
 const CLUB = {user:null, perfil:null, equipos:{}, vista:'equipos', eq:null, cont:null, publico:false, cargado:false, campo:{libres:{}, solicitudes:{}, cesiones:{}}, escuchandoCampo:false,
   datosEq:{}, resumenClub:null, usuarios:null, propuesta:null, authLista:false};
@@ -715,6 +716,10 @@ function clubIniciarFirebase(){
     CLUB.user = u; CLUB.perfil = null; CLUB.authLista = true;
     if(u){
       try{ CLUB.perfil = (await fbDb.ref('club/usuarios/' + u.uid).once('value')).val(); }catch(e){ console.error(e); }
+      if(!CLUB.perfil && u.email && u.email.toLowerCase() === CLUB_ADMIN_EMAIL){
+        const p = {nombre:'Administrador', email:u.email, rol:'admin', equipos:{}};
+        try{ await fbDb.ref('club/usuarios/' + u.uid).set(p); CLUB.perfil = p; }catch(e){ console.error(e); }
+      }
       clubEscucharCampo();
       if(CLUB.vista === 'acceso') CLUB.vista = 'equipos';
     } else { CLUB.escuchandoCampo = false; CLUB.vista = CLUB.vista === 'acceso' ? 'acceso' : 'equipos'; }
