@@ -33,7 +33,7 @@ Aplicación web del C.D. San Pedro para gestionar el club: resultados de todos l
 3. **Authentication:** activa el acceso con email y contraseña.
 4. **Configuración del proyecto:** añade una app web y copia su configuración. Pégala en `index.html`, en el bloque `FIREBASE_CONFIG`, sustituyendo los `PEGA_AQUI`.
 5. **Reglas de Realtime Database:** pega el contenido de `reglas_firebase.json` y publica.
-6. **Primer administrador:** en Authentication crea un usuario con el email `migueldiezbartolome13@gmail.com`. Ese correo es administrador de forma automática al entrar por primera vez; no hace falta crear nada más en la base de datos.
+6. **Primer administrador:** en Authentication crea un usuario con el email `migueldiezbartolome23@gmail.com`. Ese correo es administrador de forma automática al entrar por primera vez; no hace falta crear nada más en la base de datos.
 7. Sube los archivos a un repositorio de GitHub y activa GitHub Pages.
 8. Entra en la app, pestaña Acceso, inicia sesión y pulsa "Crear los equipos del club".
 9. En Usuarios da de alta a los entrenadores (con sus equipos) y al coordinador.
