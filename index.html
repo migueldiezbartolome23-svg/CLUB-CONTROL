@@ -568,7 +568,7 @@ input[type=color]{height:44px;padding:3px;cursor:pointer}
 <main id="clubRoot"></main>
 <div id="toast" class="toast hidden"></div>
 <script>
-const APP_VERSION = '24/12/2026 v4 ClubControl';
+const APP_VERSION = '24/12/2026 v5 ClubControl';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDVlcQKrSXPfaMS5GHy9niVIg-ai6ZRVSw",
   authDomain: "culb-control.firebaseapp.com",
@@ -722,7 +722,7 @@ function clubIniciarFirebase(){
       }
       clubEscucharCampo();
       const mios = Object.keys((CLUB.perfil && CLUB.perfil.equipos) || {});
-      if(CLUB.perfil && CLUB.perfil.rol === 'entrenador' && mios.length === 1 && !CLUB.coachAbierto){ CLUB.coachAbierto = true; clubAbrirCoach(mios[0]); }
+      if(CLUB.perfil && CLUB.perfil.rol === 'entrenador' && mios.length && !CLUB.solo && !CLUB.coachAbierto){ CLUB.coachAbierto = true; clubAbrirCoach(mios[0]); }
       if(CLUB.vista === 'acceso') CLUB.vista = 'equipos';
     } else { clubCerrarCoach(); CLUB.coachAbierto = false; CLUB.escuchandoCampo = false; CLUB.vista = CLUB.vista === 'acceso' ? 'acceso' : 'equipos'; }
     clubRender();
@@ -753,14 +753,15 @@ function clubRender(){
     ${CLUB.user && !CLUB.perfil && CLUB.authLista ? `<div class="card"><p>Tu cuenta existe pero aún no tiene permisos en el club. Pídele al administrador que te dé de alta.</p></div>` : ''}
     <div class="club-tabs">${tabs.map(t => `<button type="button" class="btn-ghost ${vista === t[0] || (vista === 'equipo' && t[0] === 'equipos') ? 'active-ghost' : ''}" onclick="clubIr('${t[0]}')">${t[1]}</button>`).join('')}</div>`;
   let cuerpo = '';
+  if(vista === 'equipo' && clubPuedeEditar(CLUB.eq)) cuerpo = `<button type="button" class="btn-primary" style="width:100%;margin-bottom:8px" onclick="clubAbrirCoach('${CLUB.eq}')">Abrir área del entrenador</button>`;
   if(vista === 'equipos') cuerpo = clubMarcadores() + clubVistaEquipos();
   else if(vista === 'calendario') cuerpo = clubVistaCalendario();
-  else if(vista === 'equipo') cuerpo = clubVistaEquipo();
+  else if(vista === 'equipo') cuerpo += clubVistaEquipo();
   else if(vista === 'campo') cuerpo = clubCampoDibujo() + clubVistaCampo();
   else if(vista === 'vestuarios') cuerpo = clubVistaVestuarios();
   else if(vista === 'usuarios') cuerpo = clubVistaUsuarios();
   else if(vista === 'acceso') cuerpo = clubVistaAcceso();
-  const coach = logged ? clubMisEquipos().map(id => `<button type="button" class="btn-primary" onclick="clubAbrirCoach('${id}')" style="display:block;width:100%;margin-bottom:8px">Mi equipo: ${clubEsc(clubNombreEq(id))}</button>`).join('') : '';
+  const coach = '';
   c.innerHTML = cab + coach + cuerpo;
 }
 
@@ -824,7 +825,7 @@ function clubVistaEquipo(){
   if(edit){
     h += `<div class="card"><h3>Qué ven los padres</h3><p class="hint">Marca lo que quieres que sea visible para todo el mundo en este equipo.</p>
       ${Object.keys(CLUB_VER_ETIQ).map(k => `<label style="display:flex;gap:10px;align-items:center;padding:6px 0"><input type="checkbox" ${ver[k] ? 'checked' : ''} onchange="clubCambiarVer('${eid}','${k}',this.checked)"> ${CLUB_VER_ETIQ[k]}</label>`).join('')}</div>
-      <div class="card"><h3>Añadir partido</h3>
+      <div class="card" style="${clubEsCoord() ? '' : 'display:none'}"><h3>Añadir partido</h3>
         <div class="form-grid"><label>Fecha<input type="date" id="cpFecha"></label><label>Hora<input type="time" id="cpHora"></label></div>
         <div class="form-grid"><label>Rival<input type="text" id="cpRival" maxlength="40"></label><label>Sede<select id="cpLocal"><option value="1">En casa</option><option value="0">Fuera</option></select></label></div>
         <label>Resultado (opcional, ej. 3-2)<input type="text" id="cpRes" maxlength="7"></label>
@@ -1038,27 +1039,31 @@ function clubVistaCalendario(){
   const partidos = (CLUB.todos || []).filter(p => p.fecha === dia);
   const entrenos = CLUB_BASE.filter(s => s.dia === clubDow(dia) && s.eq.length).sort((a,b) => a.hora.localeCompare(b.hora));
   return `<div class="card"><div class="st-row"><button class="btn-ghost" onclick="clubMes(-1)">‹</button><b>${ini.toLocaleDateString('es-ES',{month:'long',year:'numeric'})}</b><button class="btn-ghost" onclick="clubMes(1)">›</button></div><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">${celdas}</div></div>
-  <div class="card"><h3>${clubFechaCorta(dia)}</h3>${entrenos.map(s => `<div class="st-row"><span>${s.hora} · ${s.campo}</span><span>${clubEsc(CLUB.user ? clubNombresSlot(s, dia).txt : s.eq.map(clubNombreEq).join(' / '))}</span></div>`).join('')}${partidos.map(p => clubFilaPartido(p, true)).join('')}${!entrenos.length && !partidos.length ? '<p class="hint">Nada este día.</p>' : ''}</div>`;
+  <div class="card"><h3>${clubFechaCorta(dia)}</h3>${entrenos.map(s => `<div class="st-row"><span>${s.hora} · ${s.campo}</span><span>${clubEsc(CLUB.user ? clubNombresSlot(s, dia).txt : s.eq.map(clubNombreEq).join(' / '))}</span></div>`).join('')}${partidos.map(p => clubFilaPartido(p, true)).join('')}${!entrenos.length && !partidos.length ? '<p class="hint">Nada este día.</p>' : ''}</div>` + (clubEsCoord() ? `<div class="card"><h3>Poner partido el ${clubFechaCorta(dia)}</h3><select id="ncEq">${clubListaEquipos().map(e => `<option value="${e.id}">${clubEsc(e.nombre)}</option>`).join('')}</select><input type="time" id="ncHora"><input type="text" id="ncRival" placeholder="Rival" maxlength="40"><select id="ncLocal"><option value="1">En casa</option><option value="0">Fuera</option></select><button type="button" class="btn-primary" style="width:100%" onclick="clubPonerPartido('${dia}')">Enviar al entrenador</button></div>` : '');
 }
 function clubCampoDibujo(){
   if(!CLUB.user) return '';
   const f = CLUB.diaCampo || clubIso(new Date()), horas = [...new Set(CLUB_BASE.filter(s => s.dia === clubDow(f)).map(s => s.hora))].sort();
   const hora = horas.includes(CLUB.horaCampo) ? CLUB.horaCampo : horas[0];
-  const mitades = CLUB_BASE.filter(s => s.dia === clubDow(f) && s.hora === hora).sort((a,b) => a.campo.localeCompare(b.campo)).map(s => {
+  const mitades = CLUB_BASE.filter(s => s.dia === clubDow(f) && s.hora === hora).sort((a,b) => a.campo.localeCompare(b.campo)).slice(0,2).map((s,i) => {
     const n = clubNombresSlot(s, f), ces = CLUB.campo.cesiones[f + '_' + s.id];
+    const pend = Object.values(CLUB.campo.solicitudes).some(o => o.key === f + '_' + s.id && o.estado === 'pendiente');
     const mio = (ces ? [ces.equipoId] : s.eq).some(e => (CLUB.perfil && CLUB.perfil.equipos || {})[e]);
-    const color = n.estado === 'libre' ? '#3B6D11' : mio ? '#185FA5' : '#5E5E5E';
-    return `<button type="button" onclick="clubTocarCampo('${s.id}')" style="display:block;width:100%;height:150px;background:${color};color:#fff;border:2px solid #fff;font-weight:700;font-size:16px">${s.campo}<br>${clubEsc(n.txt)}</button>`;
+    const libre = n.estado === 'libre' || n.estado === 'vacio';
+    const color = libre ? '#3B6D11' : mio ? '#185FA5' : '#5E5E5E', y = 10 + i * 210;
+    const t = 'text-anchor="middle" fill="#fff" font-weight="700"';
+    return `<g role="button" tabindex="0" style="cursor:pointer" onclick="clubTocarCampo('${s.id}')"><rect x="10" y="${y}" width="320" height="210" fill="${color}"/><text x="170" y="${y+95}" font-size="18" ${t}>${clubEsc(s.campo)}</text><text x="170" y="${y+122}" font-size="15" ${t}>${libre ? 'LIBRE' : clubEsc(n.txt)}</text>${pend ? `<text x="170" y="${y+146}" font-size="12" ${t}>Petición pendiente</text>` : ''}</g>`;
   }).join('');
-  return `<div class="card"><h3>El campo</h3><p class="hint">Azul: tuyo. Verde: libre. Gris: otros. Toca para dejarlo o pedirlo.</p><input type="date" value="${f}" onchange="CLUB.diaCampo=this.value;clubRender()"> <select onchange="CLUB.horaCampo=this.value;clubRender()">${horas.map(h => `<option ${h === hora ? 'selected' : ''}>${h}</option>`).join('')}</select>
-  <select id="campoEq">${clubMisEquipos().map(e => `<option value="${e}">${clubEsc(clubNombreEq(e))}</option>`).join('')}</select>${mitades || '<p class="hint">Sin entrenamientos este día.</p>'}</div>`;
+  const lineas = '<g fill="none" stroke="#fff" stroke-width="2" pointer-events="none"><rect x="10" y="10" width="320" height="420"/><line x1="10" y1="220" x2="330" y2="220"/><circle cx="170" cy="220" r="45"/><rect x="85" y="10" width="170" height="65"/><rect x="135" y="10" width="70" height="25"/><rect x="85" y="365" width="170" height="65"/><rect x="135" y="405" width="70" height="25"/></g>';
+  return `<div class="card"><h3>El campo</h3><p class="hint">Verde: libre, toca para pedirlo. Azul: tuyo, toca para dejarlo. Gris: ocupado.</p><input type="date" value="${f}" onchange="CLUB.diaCampo=this.value;clubRender()"> <select onchange="CLUB.horaCampo=this.value;clubRender()">${horas.map(h => `<option ${h === hora ? 'selected' : ''}>${h}</option>`).join('')}</select>
+  <select id="campoEq">${clubMisEquipos().map(e => `<option value="${e}">${clubEsc(clubNombreEq(e))}</option>`).join('')}</select><svg viewBox="0 0 340 440" width="100%" style="display:block;max-width:420px;margin:8px auto 0">${mitades}${lineas}</svg></div>`;
 }
 async function clubTocarCampo(id){
   const f = CLUB.diaCampo || clubIso(new Date()), k = f + '_' + id, s = CLUB_BASE.find(x => x.id === id), eq = document.getElementById('campoEq').value;
   if(f < clubIso(new Date())){ showToast('Ese día ya ha pasado.'); return; }
   const ces = CLUB.campo.cesiones[k], mio = (ces ? [ces.equipoId] : s.eq).find(e => clubPuedeEditar(e));
   try{
-    if(CLUB.campo.libres[k] && !ces){
+    if((CLUB.campo.libres[k] || !s.eq.length) && !ces){
       if(s.eq.some(e => (CLUB.perfil.equipos || {})[e])){ if(confirm('¿Recuperar tu campo?')) await fbDb.ref('club/campo/libres/' + k).remove(); return; }
       if(!eq || !confirm('¿Pedir este campo para ' + clubNombreEq(eq) + '?')) return;
       await fbDb.ref('club/campo/solicitudes').push({key:k, fecha:f, slot:id, slotTxt:`${s.hora} ${s.campo} ${s.vest}`, equipoId:eq, por:CLUB.user.uid, nombre:CLUB.perfil.nombre, estado:'pendiente', ts:Date.now()}); showToast('Petición enviada al coordinador.');
@@ -1075,10 +1080,18 @@ function clubAbrirCoach(eid){
   clubCerrarCoach();
   const v = document.createElement('div'); v.id = 'coachView';
   v.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;background:#111;padding-top:env(safe-area-inset-top,0px)';
-  v.innerHTML = '<button type="button" onclick="clubCerrarCoach()" style="padding:10px;background:#111;color:#fff;border:0;text-align:left;font-weight:700">‹ Volver al club</button><iframe title="Mi equipo" style="flex:1;border:0;width:100%" allow="clipboard-write; web-share; fullscreen" allowfullscreen></iframe>';
+  v.innerHTML = (clubRol() === 'entrenador' ? '' : '<button type="button" onclick="clubCerrarCoach()" style="padding:10px;background:#111;color:#fff;border:0;text-align:left;font-weight:700">‹ Volver al club</button>') + '<iframe title="Mi equipo" style="flex:1;border:0;width:100%" allow="clipboard-write; web-share; fullscreen" allowfullscreen></iframe>';
   v.querySelector('iframe').src = 'entrenador.html?eq=' + encodeURIComponent(eid);
   document.body.appendChild(v); document.body.style.overflow = 'hidden';
 }
+
+async function clubPonerPartido(fecha){
+  const g = id => document.getElementById(id).value.trim(), eid = g('ncEq');
+  if(!eid || !g('ncRival') || !g('ncHora')){ showToast('Pon equipo, hora y rival.'); return; }
+  try{ await fbDb.ref(`club/publico/${eid}/partidos`).push({fecha, hora:g('ncHora'), rival:g('ncRival'), local:g('ncLocal') === '1', resultado:''}); showToast('Partido enviado.'); CLUB.todos = null; clubRender(); }catch(e){ showToast('No se pudo guardar.'); }
+}
+CLUB.solo = new URLSearchParams(location.search).has('solo'); if(CLUB.solo) CLUB.vista = 'campo';
+[0,1,2,3,4,5,6].forEach(d => ['16:30','18:00','19:30','21:00'].forEach(h => [...new Set(CLUB_BASE.map(s => s.campo))].forEach(campo => { if(!CLUB_BASE.some(s => s.dia === d && s.hora === h && s.campo === campo)) CLUB_BASE.push({id:`${d}-${h.replace(':','')}-${campo}`, dia:d, hora:h, campo, eq:[], vest:''}); })));
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('clubRoot');
   if(!CONFIG_LISTA){

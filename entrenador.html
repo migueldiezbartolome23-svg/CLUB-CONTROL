@@ -865,7 +865,7 @@ input[type=color]{height:44px;padding:3px;cursor:pointer}
 
 <script>
 /* ===================== CONSTANTES Y ESTADO ===================== */
-const APP_VERSION = '24/12/2026 v4 ClubControl';
+const APP_VERSION = '24/12/2026 v5 ClubControl';
 const EQ = (new URLSearchParams(location.search).get('eq') || '').replace(/[^\w-]/g,'');
 const STORAGE_PREFIX = 'cdsp_eq_' + EQ + '_';
 
@@ -5584,6 +5584,64 @@ async function confirmarBorrarTodo(){
 }
 
 /* ===================== INIT ===================== */
+
+/* ===== conexión con el club ===== */
+(function(){
+  const refClub = () => firebase.database().ref('club/publico/' + EQ + '/partidos');
+  const guardarOrig = guardarColeccion;
+  guardarColeccion = async function(k, op){
+    const r = await guardarOrig.apply(this, arguments);
+    const p = op && op.item;
+    if(k === STORAGE_KEYS.partidos && p && p.club && p.resultado) refClub().child(p.club + '/resultado').set(p.resultado).catch(console.error);
+    return r;
+  };
+  const modalOrig = abrirModalPartido;
+  abrirModalPartido = function(id){
+    modalOrig(id);
+    const p = state.partidos.find(x => x.id === id);
+    if(p && p.club) ['mPartRival','mPartFecha','mPartHora','mPartLocal'].forEach(i => { const el = document.getElementById(i); if(el) el.disabled = true; });
+  };
+  const borrarOrig = borrarPartido;
+  borrarPartido = async function(id){
+    const p = state.partidos.find(x => x.id === id);
+    if(p && p.club){ showToast('Este partido lo pone el coordinador.'); return; }
+    return borrarOrig(id);
+  };
+  function abrirCampo(){
+    const v = document.createElement('div');
+    v.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;background:#111;padding-top:env(safe-area-inset-top,0px)';
+    v.innerHTML = '<button type="button" style="padding:10px;background:#111;color:#fff;border:0;text-align:left;font-weight:700">‹ Volver a mi equipo</button><iframe title="Campo" src="./?solo=1" style="flex:1;border:0;width:100%"></iframe>';
+    v.querySelector('button').onclick = () => v.remove();
+    document.body.appendChild(v);
+  }
+  const initOrig = init;
+  init = async function(){
+    await initOrig.apply(this, arguments);
+    const css = document.createElement('style'); css.textContent = '[onclick="abrirModalPartido()"]{display:none!important}'; document.head.appendChild(css);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nav-btn';
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18"/><path d="M4 12h16"/><circle cx="12" cy="12" r="3"/></svg><span>Campo</span>';
+    b.onclick = abrirCampo; setTimeout(() => document.querySelector('.bottom-nav').appendChild(b), 0);
+    refClub().on('value', async snap => {
+      const datos = snap.val() || {};
+      for(const [pid, x] of Object.entries(datos)){
+        let p = state.partidos.find(y => y.club === pid);
+        const nuevo = {fecha:x.fecha, hora:x.hora || '', rival:x.rival || '', local:!!x.local};
+        if(!p){
+          p = {id:'club_' + pid, club:pid, ...nuevo, duracion:state.config.duracionPartido, jornada:null, competicion:'Liga', resultado:x.resultado || '', convocatoria:{}};
+          state.jugadores.forEach(j => { p.convocatoria[j.id] = {convocado:false, condicion:null, minutos:0}; });
+          state.partidos.push(p);
+        } else if(Object.keys(nuevo).every(k => p[k] === nuevo[k])) continue;
+        else Object.assign(p, nuevo);
+        await guardarOrig(STORAGE_KEYS.partidos, {tipo:'upsert', item:p});
+      }
+      for(const p of state.partidos.filter(y => y.club && !datos[y.club])){
+        state.partidos = state.partidos.filter(y => y !== p);
+        await guardarOrig(STORAGE_KEYS.partidos, {tipo:'borrar', id:p.id});
+      }
+      renderMinutosTab();
+    });
+  };
+})();
 function alEntrar(fn){
   document.addEventListener('DOMContentLoaded', () => {
     if(!EQ){ location.replace('./'); return; }
