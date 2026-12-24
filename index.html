@@ -568,7 +568,7 @@ input[type=color]{height:44px;padding:3px;cursor:pointer}
 <main id="clubRoot"></main>
 <div id="toast" class="toast hidden"></div>
 <script>
-const APP_VERSION = '24/12/2026 v5 ClubControl';
+const APP_VERSION = '24/12/2026 v6 ClubControl';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDVlcQKrSXPfaMS5GHy9niVIg-ai6ZRVSw",
   authDomain: "culb-control.firebaseapp.com",
@@ -743,7 +743,7 @@ function clubRender(){
   const tabs = [['equipos','Equipos'],['calendario','Calendario']];
   if(logged) tabs.push(['campo','Campo']);
   if(clubEsCoord()) tabs.push(['vestuarios','Vestuarios']);
-  if(clubEsAdmin()) tabs.push(['usuarios','Usuarios']);
+  if(clubEsCoord()) tabs.push(['usuarios','Usuarios']);
   const vista = tabs.some(t => t[0] === CLUB.vista) || CLUB.vista === 'equipo' || CLUB.vista === 'acceso' ? CLUB.vista : 'equipos';
   const cab = `
     <div class="section-header"><h2>Club</h2>
@@ -982,12 +982,12 @@ async function clubCargarUsuarios(){
 function clubVistaUsuarios(){
   if(!CLUB.usuarios){ clubCargarUsuarios(); return '<p class="hint">Cargando…</p>'; }
   const eqs = clubListaEquipos();
-  return `<div class="card"><h3>Usuarios del club</h3>${Object.entries(CLUB.usuarios).map(([uid, u]) => `<div class="st-row" style="flex-wrap:wrap"><span><b>${clubEsc(u.nombre)}</b> · ${{admin:'Administrador', coordinador:'Coordinador', entrenador:'Entrenador'}[u.rol] || u.rol}<br><span class="hint">${clubEsc(u.email || '')}${u.equipos ? ' · ' + Object.keys(u.equipos).map(clubNombreEq).map(clubEsc).join(', ') : ''}</span></span>${uid === CLUB.user.uid ? '' : `<button class="btn-ghost" onclick="clubQuitarUsuario('${uid}')">Quitar acceso</button>`}</div>`).join('') || '<p class="hint">Aún no hay usuarios.</p>'}</div>
+  return `<div class="card"><h3>Usuarios del club</h3>${Object.entries(CLUB.usuarios).map(([uid, u]) => `<div class="st-row" style="flex-wrap:wrap"><span><b>${clubEsc(u.nombre)}</b> · ${{admin:'Administrador', coordinador:'Coordinador', entrenador:'Entrenador'}[u.rol] || u.rol}<br><span class="hint">${clubEsc(u.email || '')}${u.equipos ? ' · ' + Object.keys(u.equipos).map(clubNombreEq).map(clubEsc).join(', ') : ''}</span></span>${clubGestiona(u) ? `<span><button class="btn-ghost" onclick="clubEditarUsuario('${uid}')">Editar</button> <button class="btn-ghost" onclick="clubClave('${uid}')">Contraseña</button>${uid === CLUB.user.uid ? '' : ` <button class="btn-ghost" onclick="clubQuitarUsuario('${uid}')">Eliminar</button>`}</span>` : ''}</div>`).join('') || '<p class="hint">Aún no hay usuarios.</p>'}</div>
   <div class="card"><h3>Dar de alta a una persona</h3>
     <label>Nombre<input type="text" id="cuNombre" maxlength="40"></label>
     <label>Email<input type="email" id="cuEmail"></label>
     <label>Contraseña inicial (mínimo 6)<input type="text" id="cuPass" maxlength="40"></label>
-    <label>Rol<select id="cuRol"><option value="entrenador">Entrenador</option><option value="coordinador">Coordinador de fútbol 11 (campo y vestuarios)</option></select></label>
+    <label>Rol<select id="cuRol"><option value="entrenador">Entrenador</option>${clubEsAdmin() ? '<option value="coordinador">Coordinador de fútbol 11 (campo y vestuarios)</option><option value="admin">Administrador (presidente)</option>' : ''}</select></label>
     <p class="hint" style="margin-bottom:4px">Equipos que puede gestionar (los entrenadores de un mismo equipo se dan de alta cada uno):</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">${eqs.map(e => `<label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" class="cuEq" value="${e.id}"> ${clubEsc(e.nombre)}</label>`).join('')}</div>
     <button class="btn-primary" style="width:100%;margin-top:12px" onclick="clubCrearUsuario()">Crear usuario</button></div>`;
@@ -1092,6 +1092,26 @@ async function clubPonerPartido(fecha){
 }
 CLUB.solo = new URLSearchParams(location.search).has('solo'); if(CLUB.solo) CLUB.vista = 'campo';
 [0,1,2,3,4,5,6].forEach(d => ['16:30','18:00','19:30','21:00'].forEach(h => [...new Set(CLUB_BASE.map(s => s.campo))].forEach(campo => { if(!CLUB_BASE.some(s => s.dia === d && s.hora === h && s.campo === campo)) CLUB_BASE.push({id:`${d}-${h.replace(':','')}-${campo}`, dia:d, hora:h, campo, eq:[], vest:''}); })));
+
+function clubGestiona(u){ return clubEsAdmin() || (clubRol() === 'coordinador' && u.rol === 'entrenador'); }
+function clubEditarUsuario(uid){
+  const u = CLUB.usuarios[uid], caja = document.createElement('div');
+  caja.id = 'editU'; caja.style.cssText = 'position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.6);overflow:auto;padding:20px';
+  const roles = clubEsAdmin() ? [['entrenador','Entrenador'],['coordinador','Coordinador'],['admin','Administrador']] : [['entrenador','Entrenador']];
+  caja.innerHTML = `<div class="card"><h3>Editar usuario</h3><p class="hint">${clubEsc(u.email)}</p><label>Nombre<input type="text" id="euNombre" value="${clubEsc(u.nombre).replace(/"/g,'&quot;')}" maxlength="40"></label><label>Rol<select id="euRol" ${uid === CLUB.user.uid ? 'disabled' : ''}>${roles.map(r => `<option value="${r[0]}" ${u.rol === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></label>${clubListaEquipos().map(e => `<label style="display:flex;gap:6px"><input type="checkbox" class="euEq" value="${e.id}" ${u.equipos && u.equipos[e.id] ? 'checked' : ''}> ${clubEsc(e.nombre)}</label>`).join('')}<button class="btn-primary" style="width:100%" onclick="clubGuardarUsuario('${uid}')">Guardar</button><button class="btn-ghost" style="width:100%" onclick="document.getElementById('editU').remove()">Cancelar</button></div>`;
+  document.body.appendChild(caja);
+}
+async function clubGuardarUsuario(uid){
+  const nombre = document.getElementById('euNombre').value.trim(), rol = document.getElementById('euRol').value, equipos = {};
+  document.querySelectorAll('.euEq:checked').forEach(x => { equipos[x.value] = true; });
+  if(!nombre){ showToast('Pon un nombre.'); return; }
+  try{ await fbDb.ref('club/usuarios/' + uid).set({nombre, email:CLUB.usuarios[uid].email || '', rol, equipos}); document.getElementById('editU').remove(); CLUB.usuarios = null; clubRender(); showToast('Usuario actualizado.'); }catch(e){ showToast('No tienes permiso.'); }
+}
+async function clubClave(uid){
+  const email = CLUB.usuarios[uid].email;
+  if(!confirm('¿Enviar a ' + email + ' un correo para poner una contraseña nueva?')) return;
+  try{ await firebase.auth().sendPasswordResetEmail(email); showToast('Correo enviado.'); }catch(e){ showToast('No se pudo enviar.'); }
+}
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('clubRoot');
   if(!CONFIG_LISTA){
