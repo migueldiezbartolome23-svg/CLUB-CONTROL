@@ -561,6 +561,31 @@ input[type=color]{height:44px;padding:3px;cursor:pointer}
 .cc-top small{display:block;opacity:.85;font-family:'Inter',sans-serif;font-size:11px;margin-top:3px}
 #clubRoot{max-width:720px;margin:0 auto;padding:16px 14px 48px}
 .cc-setup{max-width:520px;margin:30px auto;padding:0 16px}
+/* ---- Vista del coordinador ---- */
+body.coord{padding-bottom:calc(80px + env(safe-area-inset-bottom,0px));}
+body.coord button.cal-day{cursor:pointer;color:var(--text);font-family:'Inter',sans-serif;}
+body.coord button.cal-day.cal-partido{color:#fff;}
+body.coord .cal-days{gap:4px}
+body.coord .cal-day{aspect-ratio:3/4;font-size:14px}
+body.coord .cal-day.cal-hoy{outline:2.5px solid var(--navy)}
+.cc-aviso{background:var(--danger);color:#fff;border-radius:10px;padding:0 5px;font-size:9px}
+.dg-tabla{width:100%;border-collapse:collapse;table-layout:fixed}
+.dg-tabla th,.dg-tabla td{border:1.5px solid #222;padding:4px;text-align:center;vertical-align:middle;white-space:normal;cursor:default}
+.dg-tabla th{background:#c9c9c9;color:#111;font-size:12px}
+.dg-tabla thead th:first-child{width:22%}
+.dg-tabla th small{display:block;font-weight:400}
+.dg-tabla td{height:84px}
+.dg-eq{display:block;font-weight:800;font-size:15px;border-radius:5px;padding:6px 2px;margin-bottom:3px;text-transform:uppercase}
+.dg-eq small{font-size:9px;text-transform:none}
+.dg-vest{display:inline-block;background:#000;color:#fff;border-radius:20px;padding:2px 18px;font-size:12px;font-weight:700}
+.marcador{display:flex;align-items:center;gap:6px;width:100%;background:linear-gradient(#fff,#e6e8ea);border-radius:40px;padding:5px;border:1px solid var(--border);color:#1f2a1c}
+.marcador b{background:linear-gradient(#4a86c8 49%,#2f6097 50%,#4a86c8 52%);color:#fff;border-radius:5px;font-size:24px;min-width:30px;text-align:center;padding:3px 0}
+.mk-nombre{flex:1;min-width:0;font-weight:800;font-size:11.5px;text-transform:uppercase;overflow-wrap:anywhere}
+.mk-nombre.der{text-align:right}
+.mk-escudo{width:36px;height:36px;flex:none;border-radius:50%;object-fit:contain;background:#fff;display:inline-flex;align-items:center;justify-content:center}
+.mk-btn{background:none;border:0;padding:0;cursor:pointer}
+.pt{margin-bottom:12px}
+.pt-pie{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -568,7 +593,7 @@ input[type=color]{height:44px;padding:3px;cursor:pointer}
 <main id="clubRoot"></main>
 <div id="toast" class="toast hidden"></div>
 <script>
-const APP_VERSION = '24/12/2026 v6 ClubControl';
+const APP_VERSION = '27/12/2026 v7 ClubControl';
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDVlcQKrSXPfaMS5GHy9niVIg-ai6ZRVSw",
   authDomain: "culb-control.firebaseapp.com",
@@ -712,6 +737,7 @@ function clubIniciarFirebase(){
   if(window.__clubIniciado || !fbDb || !firebase.auth) return;
   window.__clubIniciado = true;
   fbDb.ref('club/equipos').on('value', s => { CLUB.equipos = s.val() || {}; CLUB.cargado = true; clubRender(); }, () => { CLUB.cargado = true; clubRender(); });
+  clubEscuchaAjustes();
   firebase.auth().onAuthStateChanged(async u => {
     CLUB.user = u; CLUB.perfil = null; CLUB.authLista = true;
     if(u){
@@ -723,15 +749,16 @@ function clubIniciarFirebase(){
       clubEscucharCampo();
       const mios = Object.keys((CLUB.perfil && CLUB.perfil.equipos) || {});
       if(CLUB.perfil && CLUB.perfil.rol === 'entrenador' && mios.length && !CLUB.solo && !CLUB.coachAbierto){ CLUB.coachAbierto = true; clubAbrirCoach(mios[0]); }
-      if(CLUB.vista === 'acceso') CLUB.vista = 'equipos';
-    } else { clubCerrarCoach(); CLUB.coachAbierto = false; CLUB.escuchandoCampo = false; CLUB.vista = CLUB.vista === 'acceso' ? 'acceso' : 'equipos'; }
+      if(CLUB.vista === 'acceso') CLUB.vista = clubEsCoord() ? 'calendario' : 'equipos';
+      if(clubEsCoord() && CLUB.vista === 'equipos') CLUB.vista = 'calendario';
+    } else { clubCerrarCoach(); clubCerrarModal(); CLUB.diaAbierto = null; CLUB.coachAbierto = false; CLUB.escuchandoCampo = false; CLUB.vista = CLUB.vista === 'acceso' ? 'acceso' : 'equipos'; }
     clubRender();
   });
 }
 function clubEscucharCampo(){
   if(CLUB.escuchandoCampo || !CLUB.perfil) return;
   CLUB.escuchandoCampo = true;
-  ['libres','solicitudes','cesiones'].forEach(k => fbDb.ref('club/campo/' + k).on('value', s => { CLUB.campo[k] = s.val() || {}; if(CLUB.vista === 'campo') clubRender(); }, () => {}));
+  ['libres','solicitudes','cesiones'].forEach(k => fbDb.ref('club/campo/' + k).on('value', s => { CLUB.campo[k] = s.val() || {}; if(CLUB.vista === 'campo' || clubEsCoord()) clubRender(); }, () => {}));
 }
 function clubMontar(el, publico){ CLUB.cont = el; CLUB.publico = !!publico; clubIniciarFirebase(); clubRender(); }
 function clubIr(v, eid){ CLUB.vista = v; if(eid !== undefined) CLUB.eq = eid; clubRender(); window.scrollTo(0, 0); }
@@ -739,6 +766,10 @@ function clubIr(v, eid){ CLUB.vista = v; if(eid !== undefined) CLUB.eq = eid; cl
 /* ---------- render ---------- */
 function clubRender(){
   const c = CLUB.cont; if(!c) return;
+  const coord = clubEsCoord() && !CLUB.solo;
+  document.body.classList.toggle('coord', coord);
+  if(coord){ clubRenderCoord(); return; }
+  document.body.removeAttribute('style'); clubPintarDia();
   const logged = !!CLUB.perfil;
   const tabs = [['equipos','Equipos'],['calendario','Calendario']];
   if(logged) tabs.push(['campo','Campo']);
@@ -782,14 +813,14 @@ function clubVistaEquipos(){
 function clubCopiarEnlace(){ const u = location.origin + location.pathname + ''; if(navigator.clipboard) navigator.clipboard.writeText(u).then(() => showToast('Enlace copiado.')).catch(() => prompt('Copia el enlace:', u)); else prompt('Copia el enlace:', u); }
 async function clubCargarResumen(){
   CLUB.resumenClub = null;
-  const lista = clubListaEquipos().filter(e => e.ver && e.ver.partidos !== false);
+  const lista = clubListaEquipos().filter(e => clubEsCoord() || (e.ver && e.ver.partidos !== false));
   const todos = [];
   await Promise.all(lista.map(async e => {
     try{ const v = (await fbDb.ref(`club/publico/${e.id}/partidos`).once('value')).val() || {}; Object.entries(v).forEach(([pid, p]) => todos.push({...p, pid, eid:e.id})); }catch(err){}
   }));
   CLUB.resumenClub = todos.filter(p => p.resultado).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).slice(0, 15);
   CLUB.todos = todos;
-  if(CLUB.vista === 'equipos' || CLUB.vista === 'calendario') clubRender();
+  if(['equipos','calendario','partidos'].includes(CLUB.vista)) clubRender();
 }
 function clubFilaPartido(p, conEquipo){
   const res = p.resultado ? `<b>${clubEsc(p.resultado)}</b>` : '<span class="muted">pendiente</span>';
@@ -977,7 +1008,7 @@ async function clubGuardarVestuarios(){
 /* ---------- usuarios (admin) ---------- */
 async function clubCargarUsuarios(){
   try{ CLUB.usuarios = (await fbDb.ref('club/usuarios').once('value')).val() || {}; }catch(e){ CLUB.usuarios = {}; }
-  if(CLUB.vista === 'usuarios') clubRender();
+  if(CLUB.vista === 'usuarios' || CLUB.vista === 'ajustes') clubRender();
 }
 function clubVistaUsuarios(){
   if(!CLUB.usuarios){ clubCargarUsuarios(); return '<p class="hint">Cargando…</p>'; }
@@ -1015,6 +1046,215 @@ async function clubQuitarUsuario(uid){
 }
 
 
+
+
+/* ===================== VISTA DEL COORDINADOR ===================== */
+const COORD_TABS = [
+  ['calendario','Calendario',"<rect x='3' y='5' width='18' height='16' rx='2'/><path d='M3 10h18M8 3v4M16 3v4'/>"],
+  ['partidos','Partidos',"<circle cx='12' cy='12' r='9'/><path d='M12 8l4 3-1.5 4.5h-5L8 11z'/>"],
+  ['campo','Campo',"<rect x='4' y='3' width='16' height='18'/><path d='M4 12h16'/><circle cx='12' cy='12' r='3'/>"],
+  ['vestuarios','Vestuarios',"<path d='M8 4l4 2 4-2 4 3-2 3-2-1v11H8V9l-2 1-2-3z'/>"],
+  ['ajustes','Ajustes',"<circle cx='12' cy='12' r='3'/><path d='M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2'/>"]
+];
+const COLOR_EQ = {'ben-a':['#5bc8f0','#111'],'ben-b':['#fff','#5a9e2f'],'preb-a':['#fff','#1f5fbf'],'preb-b':['#fff','#1f5fbf'],'deb-a':['#fff','#d22630'],
+  'alev-a':['#ffee00','#111'],'alev-b':['#e60000','#111'],'inf-a':['#f6c9ae','#111'],'inf-b':['#fff','#e60000'],'cad-a':['#14e614','#111'],'cad-b':['#c4c4c4','#111'],
+  'juv-a':['#0b1f5c','#fff'],'juv-b':['#fff','#0b1f5c'],'afic':['#fbb517','#111'],'port11':['#6b2fa0','#fff']};
+
+function clubAjustes(){ return CLUB.ajustes || {}; }
+function clubRivales(){ return Object.entries(clubAjustes().rivales || {}).map(([id, r]) => ({id, ...r})).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')); }
+function clubClave2(n){ return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'rival'; }
+function clubEscudo(){ return clubAjustes().escudo || 'escudo.png'; }
+function clubEscuchaAjustes(){
+  fbDb.ref('club/publico/_club').on('value', s => { CLUB.ajustes = s.val() || {}; clubRender(); }, () => {});
+}
+function clubRefrescarPartidos(){ CLUB.todos = null; CLUB.resumenClub = null; clubCargarTodos(); }
+
+function clubRenderCoord(){
+  const vista = COORD_TABS.some(t => t[0] === CLUB.vista) || CLUB.vista === 'equipo' ? CLUB.vista : 'calendario';
+  CLUB.vista = vista;
+  const a = clubAjustes(), s = document.body.style;
+  s.setProperty('--navy', a.colorOscuro || '#0F1E3D'); s.setProperty('--navy-2', a.colorOscuro || '#17294D');
+  if(a.colorPrincipal){ s.setProperty('--red', a.colorPrincipal); s.setProperty('--blue', a.colorPrincipal); }
+  const top = document.querySelector('.cc-top img'); if(top){ top.style.display = ''; top.src = clubEscudo(); }
+  document.querySelector('.cc-top small').textContent = `C.D. San Pedro · ${clubEsc(CLUB.perfil.nombre)} · ${a.temporada || '2026-2027'}`;
+  let cuerpo = '';
+  if(vista === 'calendario') cuerpo = clubCoordCalendario();
+  else if(vista === 'partidos') cuerpo = clubCoordPartidos();
+  else if(vista === 'campo') cuerpo = `<div class="section-header"><h2>Campo</h2></div>` + clubCampoDibujo() + clubVistaCampo();
+  else if(vista === 'vestuarios') cuerpo = `<div class="section-header"><h2>Vestuarios</h2></div>` + clubVistaVestuarios();
+  else if(vista === 'ajustes') cuerpo = clubCoordAjustes();
+  else cuerpo = `<button type="button" class="btn-primary" style="width:100%;margin-bottom:8px" onclick="clubAbrirCoach('${CLUB.eq}')">Abrir área del entrenador</button>` + clubVistaEquipo();
+  const pend = Object.values(CLUB.campo.solicitudes).filter(o => o.estado === 'pendiente' && o.fecha >= clubIso(new Date())).length;
+  CLUB.cont.innerHTML = cuerpo + `<nav class="bottom-nav">${COORD_TABS.map(t => `<button type="button" class="nav-btn ${vista === t[0] ? 'active' : ''}" onclick="clubIr('${t[0]}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${t[2]}</svg><span>${t[1]}${t[0] === 'campo' && pend ? ` <b class="cc-aviso">${pend}</b>` : ''}</span></button>`).join('')}</nav>`;
+  clubPintarDia();
+}
+
+/* ---------- calendario ---------- */
+function clubHayEntreno(f){ return CLUB_BASE.some(s => s.dia === clubDow(f) && s.eq.length); }
+function clubCoordCalendario(){
+  clubCargarTodos();
+  const hoy = clubIso(new Date()), mes = CLUB.mes || hoy.slice(0,7);
+  const ini = new Date(mes + '-01T12:00:00'), n = new Date(ini.getFullYear(), ini.getMonth()+1, 0).getDate();
+  let celdas = '<div class="cal-day empty"></div>'.repeat((ini.getDay()+6)%7);
+  for(let i = 1; i <= n; i++){
+    const f = `${mes}-${String(i).padStart(2,'0')}`, ps = (CLUB.todos || []).filter(p => p.fecha === f);
+    const cls = ps.length ? 'cal-partido' : (clubHayEntreno(f) ? 'cal-entreno' : '');
+    celdas += `<button type="button" class="cal-day ${cls} ${f === hoy ? 'cal-hoy' : ''}" onclick="clubAbrirDia('${f}')"><span class="cal-num">${i}</span>${ps.length ? `<span class="cal-tag">${clubEsc(clubNombreEq(ps[0].eid))}${ps.length > 1 ? ' +' + (ps.length-1) : ''}</span>` : ''}</button>`;
+  }
+  const titulo = ini.toLocaleDateString('es-ES',{month:'long',year:'numeric'});
+  return `<div class="section-header"><h2>Calendario</h2><button type="button" class="btn-primary" onclick="clubNuevoPartido('')">+ Partido</button></div>
+  <div class="card"><div class="cal-header"><button type="button" class="icon-btn" aria-label="Mes anterior" onclick="clubMes(-1)">‹</button><strong>${titulo}</strong><button type="button" class="icon-btn" aria-label="Mes siguiente" onclick="clubMes(1)">›</button></div>
+  <div class="cal-dow"><span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span></div><div class="cal-days">${celdas}</div>
+  <div class="cal-legend"><span><i class="dot dot-entreno"></i>Entreno</span><span><i class="dot dot-partido"></i>Partido</span><span>Toca un día para verlo en grande</span></div></div>`;
+}
+function clubAbrirDia(f){ CLUB.diaAbierto = f; clubPintarDia(); }
+function clubCerrarDia(){ CLUB.diaAbierto = null; clubPintarDia(); }
+function clubMoverDia(n){ const d = new Date(CLUB.diaAbierto + 'T12:00:00'); d.setDate(d.getDate() + n); clubAbrirDia(clubIso(d)); }
+function clubPintarDia(){
+  let v = document.getElementById('diaGrande');
+  const f = CLUB.diaAbierto;
+  if(!f || !clubEsCoord()){ if(v) v.remove(); return; }
+  if(!v){ v = document.createElement('div'); v.id = 'diaGrande'; v.className = 'ficha-page'; document.body.appendChild(v); }
+  const horas = ['16:30','18:00','19:30','21:00'], fin = {'16:30':'18:00','18:00':'19:30','19:30':'21:00','21:00':'22:30'};
+  const celda = (h, c) => {
+    const s = CLUB_BASE.find(x => x.dia === clubDow(f) && x.hora === h && x.campo === c); if(!s) return '<td></td>';
+    const ces = CLUB.campo.cesiones[f + '_' + s.id], libre = CLUB.campo.libres[f + '_' + s.id] && !ces;
+    const ids = ces ? [ces.equipoId] : s.eq;
+    const bloques = libre ? '<span class="dg-eq" style="background:#3B6D11;color:#fff">LIBRE</span>' : ids.map(id => { const k = COLOR_EQ[id] || ['#fff','#111']; return `<span class="dg-eq" style="background:${k[0]};color:${k[1]}">${clubEsc(clubNombreEq(id))}${ces ? '<small> (cedido)</small>' : ''}</span>`; }).join('');
+    return `<td>${bloques}${s.vest ? `<span class="dg-vest">${s.vest}</span>` : ''}</td>`;
+  };
+  const ps = (CLUB.todos || []).filter(p => p.fecha === f).sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+  v.innerHTML = `<div class="ficha-top"><button type="button" class="ficha-back" onclick="clubCerrarDia()">← Volver</button><strong>${CLUB_DIAS[clubDow(f)]} ${clubFechaCorta(f).split(' ')[1]}</strong>
+    <span style="margin-left:auto;display:flex;gap:6px"><button type="button" class="ficha-back" aria-label="Día anterior" onclick="clubMoverDia(-1)">‹</button><button type="button" class="ficha-back" aria-label="Día siguiente" onclick="clubMoverDia(1)">›</button></span></div>
+  <div class="ficha-body">
+    ${clubHayEntreno(f) ? `<div class="card" style="padding:8px"><table class="dg-tabla"><thead><tr><th>Hora</th><th>C-1</th><th>C-2</th></tr></thead><tbody>${horas.map(h => `<tr><th>${h}<small>${fin[h]}</small></th>${celda(h,'C-1')}${celda(h,'C-2')}</tr>`).join('')}</tbody></table></div>
+    <p class="hint">L7 / V7: vestuario local y visitante de fútbol 7. L11 / V11: de fútbol 11.</p>` : '<div class="card"><p class="hint" style="margin:0">Este día no hay entrenamientos.</p></div>'}
+    <div class="card"><h3>Partidos</h3>${ps.map(clubTarjetaPartido).join('') || '<p class="hint">No hay partidos este día.</p>'}<button type="button" class="btn-primary" style="width:100%" onclick="clubNuevoPartido('${f}')">+ Partido este día</button></div>
+  </div>`;
+}
+
+/* ---------- partidos ---------- */
+function clubTarjetaPartido(p){
+  const riv = (clubAjustes().rivales || {})[clubClave2(p.rival)];
+  const img = src => src ? `<img class="mk-escudo" src="${clubEsc(src)}" alt="">` : '<span class="mk-escudo">🛡️</span>';
+  const g = String(p.resultado || '').split('-');
+  const nos = {n:clubNombreEq(p.eid), e:clubEscudo(), g:p.resultado ? g[0] : '–'}, ellos = {n:p.rival || 'Rival', e:riv && riv.escudo, g:p.resultado ? g[1] || '' : '–'};
+  const [l, v] = p.local === false ? [ellos, nos] : [nos, ellos];
+  return `<div class="pt"><div class="marcador">${img(l.e)}<span class="mk-nombre">${clubEsc(l.n)}</span><b>${clubEsc(l.g)}</b><b>${clubEsc(v.g)}</b><span class="mk-nombre der">${clubEsc(v.n)}</span>${img(v.e)}</div>
+    <div class="pt-pie"><span class="muted">${clubFechaCorta(p.fecha)}${p.hora ? ' · ' + clubEsc(p.hora) : ''} · ${p.local === false ? 'Fuera' : 'En casa'}${p.local && p.vest ? ` · Vest. ${clubEsc(p.vest.local)} / ${clubEsc(p.vest.visitante)}` : ''}</span>
+    <button type="button" class="btn-ghost" onclick="clubFormPartido('${p.eid}','${p.pid}')">Editar</button></div></div>`;
+}
+function clubCoordPartidos(){
+  clubCargarTodos();
+  const hoy = clubIso(new Date()), filtro = CLUB.filtroEq || '';
+  const todos = (CLUB.todos || []).filter(p => !filtro || p.eid === filtro);
+  const prox = todos.filter(p => p.fecha >= hoy).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+  const ant = todos.filter(p => p.fecha < hoy).sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora)).slice(0, 30);
+  return `<div class="section-header"><h2>Partidos</h2><button type="button" class="btn-primary" onclick="clubNuevoPartido('')">+ Partido</button></div>
+    <label>Equipo<select onchange="CLUB.filtroEq=this.value;clubRender()"><option value="">Todos los equipos</option>${clubOpcionesEq(filtro)}</select></label>
+    <div class="card"><h3>Próximos</h3>${CLUB.todos ? (prox.map(clubTarjetaPartido).join('') || '<p class="hint">No hay partidos programados.</p>') : '<p class="hint">Cargando…</p>'}</div>
+    <div class="card"><h3>Jugados</h3>${ant.map(clubTarjetaPartido).join('') || '<p class="hint">Todavía ninguno.</p>'}</div>`;
+}
+function clubOpcionesEq(sel){ return clubListaEquipos().map(e => `<option value="${e.id}" ${e.id === sel ? 'selected' : ''}>${clubEsc(e.nombre)}</option>`).join(''); }
+function clubModal(html){
+  clubCerrarModal();
+  const o = document.createElement('div'); o.id = 'ccModal'; o.className = 'modal-overlay'; o.innerHTML = `<div class="modal">${html}</div>`;
+  o.addEventListener('click', e => { if(e.target === o) o.remove(); });
+  document.body.appendChild(o);
+}
+function clubCerrarModal(){ const m = document.getElementById('ccModal'); if(m) m.remove(); }
+function clubNuevoPartido(fecha){ clubFormPartido('', '', fecha); }
+function clubFormPartido(eid, pid, fecha){
+  if(!clubListaEquipos().length){ showToast('Primero crea los equipos en Ajustes.'); return; }
+  const p = pid ? (CLUB.todos || []).find(x => x.eid === eid && x.pid === pid) : null;
+  if(pid && !p) return;
+  const g = String((p && p.resultado) || '').split('-');
+  clubModal(`<h3>${p ? 'Editar partido' : 'Nuevo partido'}</h3>
+    <label>Equipo<select id="fpEq" ${p ? 'disabled' : ''}>${clubOpcionesEq(p ? eid : CLUB.filtroEq)}</select></label>
+    <label>Rival<input type="text" id="fpRival" list="fpRivales" maxlength="40" value="${p ? clubEsc(p.rival) : ''}"><datalist id="fpRivales">${clubRivales().map(r => `<option value="${clubEsc(r.nombre)}">`).join('')}</datalist></label>
+    <div class="form-grid"><label>Fecha<input type="date" id="fpFecha" value="${p ? p.fecha : fecha || clubIso(new Date())}"></label><label>Hora<input type="time" id="fpHora" value="${p ? clubEsc(p.hora || '') : ''}"></label></div>
+    <label>Sede<select id="fpLocal"><option value="1">En casa</option><option value="0" ${p && p.local === false ? 'selected' : ''}>Fuera</option></select></label>
+    <div class="form-grid"><label>Nuestros goles<input type="number" min="0" id="fpGf" value="${p && p.resultado ? clubEsc(g[0]) : ''}"></label><label>Goles del rival<input type="number" min="0" id="fpGc" value="${p && p.resultado ? clubEsc(g[1] || '') : ''}"></label></div>
+    <div class="modal-actions">${p ? `<button type="button" class="btn-secondary" style="margin-right:auto;color:#A81B24" onclick="clubBorrarPartido('${eid}','${pid}')">Borrar</button>` : ''}<button type="button" class="btn-secondary" onclick="clubCerrarModal()">Cancelar</button><button type="button" class="btn-primary" onclick="clubGuardarForm('${p ? eid : ''}','${pid}')">Guardar</button></div>`);
+}
+async function clubGuardarForm(eid, pid){
+  const g = id => document.getElementById(id).value.trim();
+  const equipo = eid || g('fpEq'), rival = g('fpRival'), gf = g('fpGf'), gc = g('fpGc');
+  if(!equipo || !rival || !g('fpFecha')){ showToast('Pon equipo, rival y fecha.'); return; }
+  if((gf === '') !== (gc === '')){ showToast('Pon los dos goles o ninguno.'); return; }
+  const datos = {rival, fecha:g('fpFecha'), hora:g('fpHora'), local:g('fpLocal') === '1', resultado:gf === '' ? '' : `${gf}-${gc}`};
+  try{
+    const ref = fbDb.ref(`club/publico/${equipo}/partidos`);
+    if(pid) await ref.child(pid).update(datos); else await ref.push(datos);
+    const k = clubClave2(rival);
+    if(!(clubAjustes().rivales || {})[k]) await fbDb.ref('club/publico/_club/rivales/' + k).set({nombre:rival, escudo:''}).catch(console.error);
+    clubCerrarModal(); showToast('Partido guardado.'); clubRefrescarPartidos();
+  }catch(e){ showToast('No se pudo guardar.'); }
+}
+async function clubBorrarPartido(eid, pid){
+  if(!confirm('¿Borrar este partido? También desaparece del área del entrenador.')) return;
+  try{ await fbDb.ref(`club/publico/${eid}/partidos/${pid}`).remove(); clubCerrarModal(); clubRefrescarPartidos(); }catch(e){ showToast('No se pudo borrar.'); }
+}
+
+/* ---------- ajustes ---------- */
+function clubPlegable(clave, titulo, html){
+  CLUB.abiertos = CLUB.abiertos || {};
+  return `<details class="card" ${CLUB.abiertos[clave] ? 'open' : ''} ontoggle="CLUB.abiertos['${clave}']=this.open"><summary><span>${titulo}</span><b>▾</b></summary>${html}</details>`;
+}
+function clubCoordAjustes(){
+  const a = clubAjustes(), eqs = clubListaEquipos();
+  const equipos = !eqs.length ? (clubEsAdmin() ? '<button type="button" class="btn-primary" style="width:100%" onclick="clubCrearEquipos()">Crear los equipos del club</button>' : '<p class="hint">Todavía no hay equipos.</p>')
+    : `<p class="hint">Duración del partido de cada equipo. Los días de entreno salen del horario del campo.</p>${eqs.map(e => `<div class="st-row"><span><b>${clubEsc(e.nombre)}</b></span><span style="display:flex;gap:6px;align-items:center"><input type="number" min="1" style="width:64px;padding:6px" aria-label="Minutos de partido" value="${((a.equipos || {})[e.id] || {}).duracion || clubDur(e.id)}" onchange="clubAjuste('equipos/${e.id}/duracion', +this.value || null)"> min <button type="button" class="btn-ghost" onclick="clubAbrirEquipo('${e.id}')">Abrir</button></span></div>`).join('')}
+    <button type="button" class="btn-ghost" style="width:100%;margin-top:10px" onclick="clubCopiarEnlace()">Copiar enlace para padres</button>`;
+  const rivales = `<p class="hint">Toca un escudo para subirlo o cambiarlo. Lo ven todos los equipos.</p>${clubRivales().map(r => `<div class="list-row"><button type="button" class="mk-btn" aria-label="Cambiar escudo" onclick="clubElegirImagen('rivales/${r.id}/escudo')">${r.escudo ? `<img class="mk-escudo" src="${clubEsc(r.escudo)}" alt="">` : '<span class="mk-escudo">🛡️</span>'}</button><span class="list-name">${clubEsc(r.nombre)}</span><button type="button" class="icon-btn danger" aria-label="Borrar rival" onclick="clubBorrarRival('${r.id}')">🗑</button></div>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="rivNuevo" placeholder="Nombre del club" maxlength="40" style="flex:1;min-width:0;padding:10px;border:1px solid var(--border);border-radius:9px"><button type="button" class="btn-primary" onclick="clubAnadirRival()">+ Rival</button></div>`;
+  const club = `<div class="escudo-row"><img src="${clubEsc(clubEscudo())}" alt="Escudo del club"><div class="escudo-btns"><button type="button" class="btn-primary" onclick="clubElegirImagen('escudo')">Cambiar escudo</button><button type="button" class="btn-ghost" onclick="clubAjuste('escudo', null)">Volver al original</button></div></div>
+    <div class="form-grid"><label>Color principal<input type="color" value="${a.colorPrincipal || '#1B7BD4'}" onchange="clubAjuste('colorPrincipal', this.value)"></label><label>Color oscuro (cabecera)<input type="color" value="${a.colorOscuro || '#0F1E3D'}" onchange="clubAjuste('colorOscuro', this.value)"></label></div>
+    <label>Temporada<input type="text" maxlength="12" value="${clubEsc(a.temporada || '2026-2027')}" onchange="clubAjuste('temporada', this.value.trim() || null)"></label>`;
+  const borrar = `<p class="hint">Borra jugadores, partidos, multas, ejercicios y tests. No toca usuarios ni el horario del campo. No se puede deshacer.</p><label>Qué borrar<select id="borrarEq">${clubOpcionesEq('')}<option value="*">TODOS los equipos</option></select></label><button type="button" class="btn-danger" onclick="clubBorrarDatos()">Borrar datos</button>`;
+  return `<div class="section-header"><h2>Ajustes</h2><button type="button" class="btn-ghost" onclick="clubSalir()">Salir</button></div>
+    <input type="file" id="ccImagen" accept="image/*" style="display:none" onchange="clubSubirImagen(event)">
+    ${clubPlegable('club','Mi club', club)}${clubPlegable('equipos','Equipos', equipos)}${clubPlegable('rivales','Rivales y escudos', rivales)}${clubPlegable('usuarios','Usuarios', clubVistaUsuarios())}${clubPlegable('borrar','Borrar datos', borrar)}
+    <p class="muted small" style="text-align:center">Versión de la app: ${APP_VERSION}</p>`;
+}
+async function clubAjuste(ruta, valor){
+  try{ await fbDb.ref('club/publico/_club/' + ruta).set(valor); showToast('Guardado.'); }catch(e){ showToast('No tienes permiso para cambiarlo.'); }
+}
+function clubElegirImagen(ruta){ CLUB.rutaImagen = ruta; document.getElementById('ccImagen').click(); }
+function clubSubirImagen(ev){
+  const f = ev.target.files && ev.target.files[0], ruta = CLUB.rutaImagen; ev.target.value = '';
+  if(!f || !ruta) return;
+  const url = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, (ruta === 'escudo' ? 300 : 140) / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); clubAjuste(ruta, c.toDataURL('image/png'));
+  };
+  img.onerror = () => showToast('No se pudo leer la imagen.');
+  img.src = url;
+}
+async function clubAnadirRival(){
+  const n = document.getElementById('rivNuevo').value.trim(); if(!n){ showToast('Escribe el nombre del club.'); return; }
+  const k = clubClave2(n);
+  if((clubAjustes().rivales || {})[k]){ showToast('Ese rival ya está.'); return; }
+  await clubAjuste('rivales/' + k, {nombre:n, escudo:''});
+}
+async function clubBorrarRival(id){ if(confirm('¿Quitar este rival de la lista?')) await clubAjuste('rivales/' + id, null); }
+async function clubBorrarDatos(){
+  const sel = document.getElementById('borrarEq').value; if(!sel) return;
+  const ids = sel === '*' ? clubListaEquipos().map(e => e.id) : [sel];
+  const que = sel === '*' ? 'TODOS los equipos' : clubNombreEq(sel);
+  if(!confirm('Se borrarán los datos de ' + que + '. ¿Seguro?')) return;
+  if(!confirm('De verdad, ¿seguro? No se puede deshacer.')) return;
+  try{
+    for(const id of ids){
+      await fbDb.ref('club/coach/' + id).set({reset:Date.now()});
+      for(const k of ['partidos','minutos','estadisticas']) await fbDb.ref(`club/publico/${id}/${k}`).remove();
+    }
+    showToast('Datos borrados.'); clubRefrescarPartidos();
+  }catch(e){ showToast('No se pudo borrar todo. Revisa los permisos.'); }
+}
 
 /* ---------- portada, calendario y campo dibujado ---------- */
 function clubCargarTodos(){ if(CLUB.todos || CLUB.cargandoTodos || !CLUB.cargado || !clubListaEquipos().length) return; CLUB.cargandoTodos = true; clubCargarResumen().finally(() => CLUB.cargandoTodos = false); }
